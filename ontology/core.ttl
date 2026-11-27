@@ -1,0 +1,714 @@
+@prefix core: <https://w3id.org/municipal-spreadsheet-audit/core#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix dct:  <http://purl.org/dc/terms/> .
+
+<https://w3id.org/municipal-spreadsheet-audit/core>
+    a owl:Ontology ;
+    dct:title "Municipal Spreadsheet Audit Ontology"@en ;
+    dct:description "A single, topic-neutral vocabulary for the SEMANTIC role of a table, value or calculation step in a municipal fee-calculation workbook (Water, Wastewater, Cemetery, KiTa, Accommodation, or any future topic). Built FROM SCRATCH (2026-07-28) by clustering and admission-testing the labels/structures of 91 real Heyder+Partner workbooks (2,211 sheets) — not derived from any prior ontology version. Complementary to, and never a duplicate of, the structural perception produced by structured_agent/sheet_json.py (rows, cells, formulas, column_roles, row_blocks, signature_groups, resolved cross-sheet refs, defined names, hidden rows/auto-filter). No topic-specific classes exist or will be added: topic vocabulary (Wasser, Bestattung, KiTa, Unterkunft, Abwasser, grave geometry, meter sizes, SW/NW/RW streams) stays out of OWL entirely and lives only as free-text sourceLabel content. See ontology/regrounding/ for the census, candidate taxonomy, admission test, and grounding log behind every class."@en ;
+    dct:description "Design decisions distinguishing this from-scratch build: cost kinds are ONE CostItem class carrying the specific kind in sourceLabel (Operating/Personnel/Administrative cost audit identically — only ImputedCost is a distinct class, being calculated not incurred); Zuschreibung (write-up) is deliberately NOT a class (single-workbook corpus evidence — left to free-text until it recurs); planned-vs-actual and chargeable-vs-not are modeled as orthogonal PROPERTIES (valueBasis, isChargeable), never as a combinatorial class explosion; the audit-status vocabulary mirrors structured_agent/run_state.py's real three-axis model exactly."@en ;
+    dct:description "v2.1.0 (2026-08-06) adds the TABLE level the agent actually needs and REVERSES one v2.0.0 decision. What v2.0.0 modelled about tables (CalculationSection's 9 subclasses, CalculationTable, the composition properties) is about semantic CONTENT KIND; nothing expressed the SHAPE of a calculation, and shape is what generates checks — 'this is a rollforward' mechanically implies opening_t = closing_{t-1} whether the topic is water, graves or daycare, while a vocabulary lookup only names things. Hence TableArchetype + hasArchetype. REVERSED: v2.0.0 stated auxiliary/helper columns (Hilfsspalte) are 'NOT modeled (the agent already reads the label; a class would add nothing)'. Two pieces of 2026-08-06 evidence falsify that — a side-calculation region separated only by cell BORDERS, which the perception layer cannot see at all (sheet_json reads no borders), and a dependency-graph survey showing Leonberg's Anlagenachweis 100% off the path to its own workbook's result while Bühlertal's equivalent Anla sheet is a genuine 34/66 mixed case. 'Sits beside the calculation' is therefore a real, audit-relevant, per-region distinction the agent must be able to state and have checked, not a label it can just read. Hence AuxiliaryRegion + contributesTo. NOTE the standing drift risk: structured_agent/ has no runtime TTL loader, so these classes reach the agent only through the hand-written TABLE_ROLES_BLOCK distillation in structured_agent/agent_prompts.py — editing this file does NOT propagate there."@en ;
+    dct:description "v2.1.1 (2026-08-26) states the AfA-basis invariant on AnnualDepreciationValue that was previously only prose in structured_agent/agent_prompts.py (never in this TTL at all) — the one gap named explicitly among the 'semantic/legal defect classes invisible to any structural detector' (wrong AfA/interest basis). NOT a new class or taxonomy change — same lighter path as v2.1.0's TableArchetype comments, adding one checkable invariant to an existing class rather than re-running the full corpus admission test, since this is a single well-understood accounting fact, not a new semantic category. Grounding: standard linear depreciation (AfA = AHK × rate, or AHK / usefulLifeYears) uses AcquisitionCostValue or a same-period AssetAdditionValue as its base — NEVER ResidualBookValue, which is only a legitimate multiplication base under an explicitly degressive method. Evidence for the negative/asymmetric framing (flag referencing RBW, don't try to positively prove AHK vs. Zugang is 'the' right base): Wasserversorgung Leonberg 2026.xlsx, sheet 'ANLA 2024-2026' — 6 real sibling rows share the shape 'Zugang AFA = Zugang(P) × Satz(T)' (rows 14-18, plus row 8 itself before any tampering); a formula reading 'Zugang AFA = RBW(N) × Satz(T)' instead is a genuine, checkable outlier against those siblings, independent of which of AHK/Zugang the correct base should be."@en ;
+    owl:versionInfo "2.1.1" .
+
+#################################################################
+# Temporal / period model
+#
+# Corpus-grounded: "Kalkulationsjahr 2026", "Anlagenjahr 2022", multi-year
+# "3-jährig" workbooks recur across every topic (CalculationYear: 71 wb,
+# 6 topics, 129 coords). sheet_json.py has no year concept at all, so this
+# is genuinely missing semantic information.
+#################################################################
+
+core:CalculationPeriod a owl:Class ;
+    rdfs:label "calculation period"@en .
+
+core:AnnualPeriod a owl:Class ;
+    rdfs:subClassOf core:CalculationPeriod,
+        [ a owl:Restriction ;
+          owl:onProperty core:calculationYear ;
+          owl:someValuesFrom xsd:gYear ] ;
+    rdfs:label "annual period"@en .
+
+core:MultiYearPeriod a owl:Class ;
+    rdfs:subClassOf core:CalculationPeriod ;
+    rdfs:label "multi-year calculation period"@en ;
+    rdfs:comment "One MultiYearPeriod represents the whole horizon of a multi-year workbook; the individual years are linked with coversAnnualPeriod, not several hasCalculationPeriod links."@en .
+
+core:hasCalculationPeriod a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:ModelElement ;
+    rdfs:range core:CalculationPeriod ;
+    rdfs:label "has calculation period"@en .
+
+core:coversAnnualPeriod a owl:ObjectProperty ;
+    rdfs:domain core:MultiYearPeriod ;
+    rdfs:range core:AnnualPeriod ;
+    rdfs:label "covers annual period"@en .
+
+core:previousPeriod a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationPeriod ;
+    rdfs:range core:CalculationPeriod ;
+    rdfs:label "previous period"@en ;
+    rdfs:comment "The single direct predecessor used for ordered rollforward comparisons; may be absent when no predecessor is known. Only meaningful once chained to a value via rollsForwardFrom."@en .
+
+core:calculationYear a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain core:AnnualPeriod ;
+    rdfs:range xsd:gYear ;
+    rdfs:label "calculation year"@en .
+
+core:periodStartDate a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationPeriod ;
+    rdfs:range xsd:date .
+
+core:periodEndDate a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationPeriod ;
+    rdfs:range xsd:date .
+
+#################################################################
+# Model structure — workbook / section / table
+#
+# Section KIND is a semantic fact sheet_json.py cannot derive: an asset-
+# evidence table and a revenue table can be structurally identical (rows of
+# labelled monetary cells). Section kinds are grounded in recurring corpus
+# structure (Anlagenachweis; Betriebskosten; Erlöse; kalkulatorische Kosten;
+# Verzinsung; Bemessung/Grundgebühr; Verteilung auf Kostenstellen;
+# Ausgleich/Verrechnung; Gebührenermittlung).
+#################################################################
+
+core:ModelElement a owl:Class ;
+    rdfs:label "model element"@en ;
+    rdfs:comment "Root of every modelled thing. Carries the shared provenance datatype properties sourceLabel and evidenceCells."@en .
+
+core:CalculationModel a owl:Class ;
+    rdfs:subClassOf core:ModelElement ;
+    rdfs:label "calculation model"@en ;
+    rdfs:comment "One workbook's whole fee calculation. Carries the workbook-level audit axes hasCalculationVerdict and hasIntegrityStatus."@en .
+
+core:CalculationSection a owl:Class ;
+    rdfs:subClassOf core:ModelElement ;
+    rdfs:label "calculation section"@en .
+
+core:AssetEvidenceSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection ;
+    rdfs:comment "The Anlagenachweis: acquisition cost, depreciation and residual book value evidence, rolled forward year over year. The most-evidenced structure in the corpus — every topic has one."@en .
+
+core:OperatingCostSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection .
+
+core:RevenueSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection .
+
+core:ImputedCostSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection ;
+    rdfs:comment "Kalkulatorische Kosten: imputed depreciation and imputed interest — the calculated (not incurred) costs a fee calculation exists to determine."@en .
+
+core:InterestCalculationSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection .
+
+core:UsageSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection ;
+    rdfs:comment "Determination of the assessment base / billable quantity (Bemessungsgrundlage, Grundgebühr weighting)."@en .
+
+core:AllocationSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection ;
+    rdfs:comment "Distribution of shared costs across cost centres via an allocation key (Verteilung auf die Kostenstellen / KLR)."@en .
+
+core:AdjustmentSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection ;
+    rdfs:comment "Over-/under-recovery reconciliation (Ausgleich/Verrechnung of Über-/Unterdeckung)."@en .
+
+core:FinalFeeSection a owl:Class ;
+    rdfs:subClassOf core:CalculationSection ;
+    rdfs:comment "Final per-unit fee determination (Gebührenermittlung)."@en .
+
+core:CalculationTable a owl:Class ;
+    rdfs:subClassOf core:ModelElement,
+        [ a owl:Restriction ;
+          owl:onProperty core:hasCalculationPeriod ;
+          owl:someValuesFrom core:CalculationPeriod ] ;
+    rdfs:comment "A semantic table or region within a section. Carries hasTableAuditStatus (the per-sheet coverage/finding fact run_state.py's table_status() computes)."@en .
+
+core:AnnualTableSlice a owl:Class ;
+    rdfs:subClassOf core:CalculationTable,
+        [ a owl:Restriction ;
+          owl:onProperty core:hasCalculationPeriod ;
+          owl:someValuesFrom core:AnnualPeriod ] ;
+    rdfs:comment "The year-specific part of a multi-year table (e.g. one repeated AHK/AfA/RBW column block). This is the semantic year-label behind a repeat that sheet_json.py's row_blocks/signature_groups detect STRUCTURALLY but never label with WHICH YEAR."@en .
+
+#################################################################
+# Calculation MORPHOLOGY — the shape of a table, not its topic (v2.1.0)
+#
+# Orthogonal to CalculationSection above: a section says WHAT a table is
+# about, an archetype says HOW it computes, and only the latter implies a
+# checkable identity. The five are corpus-recurring shapes, not a taxonomy
+# of subject matter, and carry no topic vocabulary whatsoever.
+#################################################################
+
+core:TableArchetype a owl:Class ;
+    rdfs:label "table archetype"@en ;
+    rdfs:comment "The SHAPE of a table's calculation. Each archetype implies a structural invariant the agent can test without knowing the topic — which is what makes this vocabulary generate audits rather than merely label things. Never instantiated directly; use the five named individuals."@en .
+
+core:Register a owl:NamedIndividual, core:TableArchetype ;
+    rdfs:label "register"@en ;
+    rdfs:comment "One row per entity (asset, grave, building), the same calculation repeated per row. Invariant: rows share a formula shape, so a row falling out of that shape is suspicious; one verified representative per role AND per variant block is sufficient evidence, one per role alone is not."@en .
+
+core:Rollforward a owl:NamedIndividual, core:TableArchetype ;
+    rdfs:label "rollforward"@en ;
+    rdfs:comment "Carrying a quantity across periods. Invariant: opening_t = closing_(t-1) for the same quantity, adjusted by the period's additions/disposals/reclassifications. See RollforwardStep/rollsForwardFrom for the value-level model of the same pattern."@en .
+
+core:DerivationChain a owl:NamedIndividual, core:TableArchetype ;
+    rdfs:label "derivation chain"@en ;
+    rdfs:comment "A sequence of steps converging on a result. Invariant: every subtotal equals the sum of its components, and the final value equals numerator / denominator (see UnitCostCalculation)."@en .
+
+core:AllocationMatrix a owl:NamedIndividual, core:TableArchetype ;
+    rdfs:label "allocation matrix"@en ;
+    rdfs:comment "Distribution of a total across cost centres. Invariant: conservation — the row sums, the column sums and the distributed total agree. See AllocationStep/AllocationKey."@en .
+
+core:SummaryLink a owl:NamedIndividual, core:TableArchetype ;
+    rdfs:label "summary / link sheet"@en ;
+    rdfs:comment "Predominantly reads other sheets or workbooks and computes little itself. Invariant: check the LINKS (does the carried value match its source) rather than re-deriving content that was already audited where it was produced."@en .
+
+core:hasArchetype a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationTable ;
+    rdfs:range core:TableArchetype ;
+    rdfs:label "has archetype"@en .
+
+core:AuxiliaryRegion a owl:Class ;
+    rdfs:subClassOf core:ModelElement ;
+    rdfs:label "auxiliary region / side calculation (Nebenrechnung)"@en ;
+    rdfs:comment "A contiguous region of a sheet that sits BESIDE the calculation rather than in it — scratch work, a lookup helper, a leftover working area. REVERSES v2.0.0's explicit decision not to model this (see the ontology-level description): the deciding evidence is that such a region is often marked only by cell borders or whitespace, which the structural perception layer cannot see at all, and that whether it contributes to the result is a graph FACT (contributesTo) rather than something readable from a label. A defect here is at most scope='blatt', never a calculation finding — but that exemption has to be provable, not assumed."@en .
+
+core:contributesTo a owl:ObjectProperty ;
+    rdfs:domain core:ModelElement ;
+    rdfs:range core:FinalResult ;
+    rdfs:label "contributes to"@en ;
+    rdfs:comment "Asserts that this element lies on the derivation path to a final result. The AGENT states the claim; the deterministic backward slice (dependency_graph.backward_slice) decides whether it holds — the same interpretation-vs-fact division as trace_impact. Absence of this link is only meaningful when the graph is complete at the relevant points; an unresolvable reference elsewhere makes 'does not contribute' unprovable rather than false."@en .
+
+core:hasSection a owl:ObjectProperty ;
+    rdfs:domain core:CalculationModel ;
+    rdfs:range core:CalculationSection .
+
+core:hasTable a owl:ObjectProperty ;
+    rdfs:domain core:CalculationSection ;
+    rdfs:range core:CalculationTable .
+
+core:hasAnnualSlice a owl:ObjectProperty ;
+    rdfs:domain core:CalculationTable ;
+    rdfs:range core:AnnualTableSlice .
+
+core:hasModelElement a owl:ObjectProperty ;
+    rdfs:domain core:CalculationModel ;
+    rdfs:range core:ModelElement .
+
+#################################################################
+# Provenance (thin — sheet_json.py/agent_tools.py own real cell/row/column
+# addressing far more precisely than a parallel OWL structure could).
+#################################################################
+
+core:sourceLabel a owl:DatatypeProperty ;
+    rdfs:domain core:ModelElement ;
+    rdfs:range xsd:string ;
+    rdfs:comment "The original workbook label, preserving German terminology and spelling variants. This is the ONLY place topic-specific vocabulary ever appears — as free-text content, never as a class name. Also the home of cost KIND (e.g. 'Personalkosten', 'Verwaltungskosten') and rejected single-occurrence concepts (e.g. 'Zuschreibung')."@en .
+
+core:evidenceCells a owl:DatatypeProperty ;
+    rdfs:domain core:ModelElement ;
+    rdfs:range xsd:string ;
+    rdfs:comment "One or more concrete cell/range addresses backing this instance, e.g. 'Anla!G34' or 'GBK!C12:C18'. A plain string, not a parallel addressing ontology: coordinate resolution stays owned by sheet_json.py/agent_tools.py."@en .
+
+#################################################################
+# Semantic values — the spine
+#
+# The highest-value distinction in the ontology: whether a value's MEANING is
+# an input assumption or a derived result is NOT the same as whether the cell
+# SYNTACTICALLY has a formula (sheet_json.py's type). Witness: a rolled-forward
+# opening balance mechanically looks like a plain number but is a carried-
+# forward result (RollforwardValue). Two orthogonal axes are modelled as
+# PROPERTIES, not classes: valueBasis (planned|actual) and isChargeable.
+#################################################################
+
+core:SemanticValue a owl:Class ;
+    rdfs:subClassOf core:ModelElement,
+        [ a owl:Restriction ;
+          owl:onProperty core:hasCalculationPeriod ;
+          owl:someValuesFrom core:CalculationPeriod ] ;
+    rdfs:comment "A period-scoped semantic value represented by one or more spreadsheet cells."@en .
+
+core:InputEntity a owl:Class ;
+    rdfs:subClassOf core:SemanticValue ;
+    rdfs:comment "A value whose MEANING is a fresh assumption/input for its period — regardless of whether the cell has a formula."@en .
+
+core:Parameter a owl:Class ;
+    rdfs:subClassOf core:InputEntity ;
+    rdfs:comment "An input that governs a calculation rather than being a primary amount (a rate, coefficient, life, date)."@en .
+
+core:ResultEntity a owl:Class ;
+    rdfs:subClassOf core:SemanticValue ;
+    rdfs:comment "A value whose MEANING is derived from other values."@en .
+
+core:IntermediateResult a owl:Class ;
+    rdfs:subClassOf core:ResultEntity .
+
+core:AggregateValue a owl:Class ;
+    rdfs:subClassOf core:IntermediateResult ;
+    rdfs:comment "A result combining multiple semantic values; the operator is represented by its CalculationStep."@en .
+
+core:Subtotal a owl:Class ;
+    rdfs:subClassOf core:AggregateValue .
+
+core:TotalValue a owl:Class ;
+    rdfs:subClassOf core:AggregateValue .
+
+core:FinalResult a owl:Class ;
+    rdfs:subClassOf core:ResultEntity .
+
+core:MonetaryValue a owl:Class ;
+    rdfs:subClassOf core:SemanticValue .
+
+core:QuantityValue a owl:Class ;
+    rdfs:subClassOf core:SemanticValue .
+
+core:RateValue a owl:Class ;
+    rdfs:subClassOf core:Parameter ;
+    rdfs:comment "A dimensioned or percentage rate parameter (interest rate, depreciation rate, price-escalation rate). Price-escalation (Preissteigerungsrate) is deliberately an INSTANCE of RateValue with a sourceLabel, not its own class."@en .
+
+core:ValueBasis a owl:Class ;
+    rdfs:comment "Enumerated basis of a value: a forecast/plan vs a settled/actual figure. Never instantiated directly; use the two named individuals."@en .
+
+core:Planned a owl:NamedIndividual, core:ValueBasis ;
+    rdfs:label "planned"@en ;
+    rdfs:comment "A projected/target/forecast value — encompasses Prognose, geplant, Planansatz, Soll, and Vorkalkulation. Corpus: 48 wb, 5 topics, 27 coords; 'Soll-Belegung' vs 'IST-Belegung' (Unterkunft) is the same axis applied to a quantity."@en .
+
+core:Actual a owl:NamedIndividual, core:ValueBasis ;
+    rdfs:label "actual"@en ;
+    rdfs:comment "A settled/actual value — Ist, Nachkalkulation, 'lt. Jahresabschluss'."@en .
+
+core:valueBasis a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:SemanticValue ;
+    rdfs:range core:ValueBasis ;
+    rdfs:label "value basis"@en ;
+    rdfs:comment "Orthogonal to what the value IS (cost/revenue/quantity): any value can independently be planned or actual. Modelled as a property to avoid a combinatorial class explosion."@en .
+
+core:isChargeable a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain core:MonetaryValue ;
+    rdfs:range xsd:boolean ;
+    rdfs:label "is chargeable"@en ;
+    rdfs:comment "Whether a cost is legally eligible to enter the fee base (ansatzfähig vs. nicht ansatzfähig). Corpus: 34 wb, 4 topics, 18 coords. A domain/legal fact, invisible to structure; orthogonal, hence a property."@en .
+
+core:numericValue a owl:DatatypeProperty ;
+    rdfs:domain core:SemanticValue ;
+    rdfs:range xsd:decimal .
+
+core:unitSymbol a owl:DatatypeProperty ;
+    rdfs:domain core:SemanticValue ;
+    rdfs:range xsd:string .
+
+core:currencyCode a owl:DatatypeProperty ;
+    rdfs:domain core:MonetaryValue ;
+    rdfs:range xsd:string .
+
+#################################################################
+# Assets, depreciation and the rollforward chain
+#
+# The corpus's defining temporal pattern: opening balance + Zugang − Abgang
+# ± Umbuchung → closing balance, per year, per asset. AfA 89 wb/6 top/275
+# coords; RBW 89/6/208; Zugang 82/6/243; Abgang 58/6/116; Umbuchung 11/4/7.
+# Zuschreibung (write-up) is intentionally omitted: single-workbook evidence.
+#################################################################
+
+core:Asset a owl:Class ;
+    rdfs:subClassOf core:ModelElement .
+
+core:AssetPeriodState a owl:Class ;
+    rdfs:subClassOf core:ModelElement,
+        [ a owl:Restriction ;
+          owl:onProperty core:describesAsset ;
+          owl:someValuesFrom core:Asset ],
+        [ a owl:Restriction ;
+          owl:onProperty core:hasCalculationPeriod ;
+          owl:someValuesFrom core:CalculationPeriod ] ;
+    rdfs:comment "Period-specific state of one asset, preventing AHK/AfA/RBW columns from different years being mixed. Chained across periods via RollforwardStep/rollsForwardFrom."@en .
+
+core:AcquisitionCostValue a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue ;
+    rdfs:label "acquisition and production cost value (AHK)"@en ;
+    rdfs:comment "Anschaffungs- und Herstellungskosten. Deliberately NOT hardcoded as InputEntity: only a first-period opening AHK is a fresh input; every later period's opening AHK is the prior period's closing AHK carried forward (assert as RollforwardValue). Per-instance typing expresses this."@en .
+
+core:AssetAdditionValue a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:InputEntity ;
+    rdfs:comment "Zugang: a genuinely fresh input in the period it occurs."@en .
+
+core:AssetDisposalCostReduction a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:InputEntity ;
+    rdfs:comment "Abgang's effect on gross acquisition cost (AHK). A disposal produces two separately auditable numbers — this and AssetDisposalDepreciationReduction."@en .
+
+core:AssetDisposalDepreciationReduction a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:InputEntity ;
+    rdfs:comment "Abgang's effect on accumulated depreciation — the other half of the same disposal event."@en .
+
+core:AssetReclassificationCostReduction a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:InputEntity ;
+    rdfs:comment "Umbuchung's effect on gross acquisition cost (AHK). Evidenced cross-topic: WV Wasser 'Umbuchung v. Anla', GBNK Abwasser 'Umbuchungen/Abgänge', Bestattung 'Umbuchung (+/-)', GBK 'Umbuchung 2025'. Two-sided, like disposal."@en .
+
+core:AssetReclassificationDepreciationReduction a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:InputEntity ;
+    rdfs:comment "Umbuchung's effect on accumulated depreciation — the other half of the same reclassification event."@en .
+
+core:AnnualDepreciationValue a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:IntermediateResult ;
+    rdfs:label "annual depreciation value (AfA)"@en ;
+    rdfs:comment "Invariant (v2.1.1): AfA = AHK × AfA-Satz, or AHK / usefulLifeYears — the multiplication/division base is AcquisitionCostValue (or a same-period AssetAdditionValue for an addition's own depreciation), never ResidualBookValue. A formula that instead multiplies a rate by a cell the same table separately calls RBW/Restbuchwert/Buchwert is checkable WITHOUT knowing which of AHK/Zugang is the intended base — only a degressive method legitimately uses RBW this way, and that is a fact the agent must state, not assume."@en .
+
+core:AccumulatedDepreciationValue a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:IntermediateResult ;
+    rdfs:comment "Running sum of depreciation (Wertberichtigung / kumulierte Abschreibung). Rarely labelled separately (usually implied), but needed to express ResidualBookValue = AcquisitionCost − this."@en .
+
+core:ResidualBookValue a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:IntermediateResult ;
+    rdfs:label "residual book value (RBW)"@en ;
+    rdfs:comment "Restbuchwert = AHK − accumulated depreciation. Also the usual capital base for imputed interest."@en .
+
+core:RollforwardValue a owl:Class ;
+    rdfs:subClassOf core:IntermediateResult, core:MonetaryValue ;
+    rdfs:comment "A period-scoped value whose opening balance equals the prior period's closing balance for the SAME quantity, adjusted by this period's additions/disposals/reclassifications — see RollforwardStep. Distinguishes a rolled-forward opening balance (no formula, but a carried result) from a genuinely fresh InputEntity. OpeningClosingBalance evidence: 39 wb, 6 topics, 99 coords."@en .
+
+core:describesAsset a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:AssetPeriodState ;
+    rdfs:range core:Asset .
+
+core:hasAssetState a owl:ObjectProperty ;
+    rdfs:domain core:Asset ;
+    rdfs:range core:AssetPeriodState .
+
+core:hasStateValue a owl:ObjectProperty ;
+    rdfs:domain core:AssetPeriodState ;
+    rdfs:range core:SemanticValue .
+
+core:usefulLifeYears a owl:DatatypeProperty ;
+    rdfs:domain core:Asset ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Nutzungsdauer/ND (parameter)."@en .
+
+core:depreciationStartDate a owl:DatatypeProperty ;
+    rdfs:domain core:Asset ;
+    rdfs:range xsd:date ;
+    rdfs:comment "Beginn der Abschreibung / Anschaffungsdatum (parameter)."@en .
+
+core:DepreciationRate a owl:Class ;
+    rdfs:subClassOf core:RateValue ;
+    rdfs:label "depreciation rate (AfA-Satz)"@en .
+
+#################################################################
+# Costs, revenue, deductions, allocation and final fee
+#
+# Cost KINDS are collapsed to one CostItem carrying the kind in sourceLabel
+# (Operating/Personnel/Administrative cost audit identically). ImputedCost is
+# the one distinct cost class (calculated, not incurred). CostCenter +
+# AllocationKey (each 53 wb, 4 topics) model KLR cost-centre distribution.
+#################################################################
+
+core:CostItem a owl:Class ;
+    rdfs:subClassOf core:InputEntity, core:MonetaryValue ;
+    rdfs:comment "A period-scoped source cost row before aggregation. The specific kind (Betriebskosten, Personalkosten, Verwaltungskosten, Sachkosten, Unterhaltung, …) is carried in sourceLabel, not as a subclass: they audit identically. Chargeability is expressed with isChargeable."@en .
+
+core:ImputedCost a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:IntermediateResult ;
+    rdfs:label "imputed cost (kalkulatorische Kosten)"@en ;
+    rdfs:comment "Calculated (not incurred) cost — imputed depreciation plus imputed interest. Its own class because it is semantically distinct from an incurred CostItem and is the core of what a Gebührenkalkulation computes. Evidence: 52 wb, 6 topics."@en .
+
+core:RevenueItem a owl:Class ;
+    rdfs:subClassOf core:InputEntity, core:MonetaryValue ;
+    rdfs:comment "A period-scoped source revenue row (Erlöse/Erträge/Einnahmen) before aggregation."@en .
+
+core:SubsidyContributionDeduction a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue, core:InputEntity ;
+    rdfs:label "subsidy / contribution deduction (Auflösung Zuschüsse/Beiträge)"@en ;
+    rdfs:comment "A revenue-side item that REDUCES the cost/depreciation base — the periodic dissolution of received subsidies and contributions (Ertragszuschüsse). Legally significant in fee calculation. Evidence: 5 wb, 3 topics, 20 coords (Abwasser 'Beiträge', KiTa 'mit Zuschüssen', Wasser 'Aufgelöste Zuwendungen und Beiträge')."@en .
+
+core:CostBlock a owl:Class ;
+    rdfs:subClassOf core:Subtotal, core:MonetaryValue .
+
+core:RevenueBlock a owl:Class ;
+    rdfs:subClassOf core:Subtotal, core:MonetaryValue .
+
+core:TotalCost a owl:Class ;
+    rdfs:subClassOf core:TotalValue, core:MonetaryValue .
+
+core:TotalRevenue a owl:Class ;
+    rdfs:subClassOf core:TotalValue, core:MonetaryValue .
+
+core:CostCenter a owl:Class ;
+    rdfs:subClassOf core:ModelElement ;
+    rdfs:label "cost centre (Kostenstelle / KLR)"@en ;
+    rdfs:comment "A cost centre to which shared costs are distributed. Evidence: 53 wb, 4 topics, 82 coords ('Verteilung auf die Kostenstellen', 'Kostenst_…')."@en .
+
+core:AllocationKey a owl:Class ;
+    rdfs:subClassOf core:Parameter ;
+    rdfs:label "allocation key (Verteilungsschlüssel)"@en ;
+    rdfs:comment "The ratio/basis used to distribute a shared cost across cost centres — distinct from the AllocationStep that applies it. Evidence: 53 wb, 4 topics, 48 coords ('Schlüssel')."@en .
+
+core:AssessmentBase a owl:Class ;
+    rdfs:subClassOf core:QuantityValue ;
+    rdfs:label "assessment base (Bemessungsgrundlage)"@en ;
+    rdfs:comment "The billable quantity used as the denominator/allocation basis of the fee (Bemessungsgrundlage, Bemessungseinheiten, Menge)."@en .
+
+core:EquivalenceCoefficient a owl:Class ;
+    rdfs:subClassOf core:Parameter ;
+    rdfs:label "equivalence coefficient / weighting factor (Äquivalenzziffer)"@en ;
+    rdfs:comment "A dimensionless multiplier converting a raw count into weighted assessment units, so unlike users are comparable (Äquivalenzziffer, Gewichtung). Verified arithmetic: Bemessungseinheiten = Anzahl × Äquivalenzziffer (Abwasser Eutingen Grundgebühr). Evidence: 42 wb, 4 topics, 29 coords at independent coordinates (Wasser/Abwasser Grundgebühr!C, Bestattung Daten!AH, GBK 'Gewichtung STEA')."@en .
+
+core:UnitCost a owl:Class ;
+    rdfs:subClassOf core:FinalResult, core:MonetaryValue ;
+    rdfs:label "unit cost / fee (Gebühr)"@en ;
+    rdfs:comment "The final per-unit fee — the number every workbook exists to produce (Gebührensatz, Gebühr je Einheit, Entgelt). Evidence: 64 wb, 5 topics."@en .
+
+#################################################################
+# Capital and interest
+#################################################################
+
+core:CapitalValue a owl:Class ;
+    rdfs:subClassOf core:MonetaryValue ;
+    rdfs:comment "The capital base for imputed interest (typically the residual book value or an average of opening/closing RBW). 'Fremdkapital'/'Eigenkapital' distinctions are carried in sourceLabel, not split into classes (Eigenkapitalverzinsung has no corpus evidence)."@en .
+
+core:InterestRate a owl:Class ;
+    rdfs:subClassOf core:RateValue ;
+    rdfs:label "interest rate (kalkulatorischer Zinssatz)"@en .
+
+core:InterestAmount a owl:Class ;
+    rdfs:subClassOf core:IntermediateResult, core:MonetaryValue ;
+    rdfs:label "imputed interest amount (kalkulatorische Zinsen)"@en ;
+    rdfs:comment "= capital base × interest rate. Evidence: 33 wb, 5 topics."@en .
+
+#################################################################
+# Adjustment / reconciliation
+#################################################################
+
+core:OverUnderRecovery a owl:Class ;
+    rdfs:subClassOf core:IntermediateResult, core:MonetaryValue ;
+    rdfs:label "over-/under-recovery (Über-/Unterdeckung)"@en ;
+    rdfs:comment "A prior-period surplus (Überdeckung) or deficit (Unterdeckung) carried into the current calculation. Evidence: 50 wb, 3 topics."@en .
+
+core:SettlementValue a owl:Class ;
+    rdfs:subClassOf core:IntermediateResult, core:MonetaryValue ;
+    rdfs:label "settlement / offset (Ausgleich, Verrechnung)"@en ;
+    rdfs:comment "The adjustment applied to reconcile an over-/under-recovery into the current fee (Ausgleichsbetrag, Verrechnung). Evidence: 54 wb, 3 topics."@en .
+
+#################################################################
+# Embedded control — the spreadsheet author's OWN consistency checks
+#
+# Distinct from AuditCheck (which is the AGENT's check). Evidence: 25 wb,
+# 6 topics, 18 coords ('Kontrolle', 'Kontrolle mit HHR Einnahmen', etc.).
+#################################################################
+
+core:EmbeddedControl a owl:Class ;
+    rdfs:subClassOf core:SemanticValue ;
+    rdfs:label "embedded control (Kontrolle)"@en ;
+    rdfs:comment "A cell the spreadsheet author built in to verify another calculation — typically expected to be zero or to match a reference figure (e.g. reconcile against the Haushaltsrechnung). The agent should not re-derive it as a primary result, and may use it as corroboration. Points at what it verifies via checksElement."@en .
+
+#################################################################
+# Calculation-step graph — WHAT KIND of operation, not derivable from a
+# formula string (=B12-B45 is syntactically a subtraction; it does not say
+# whether it means 'eligible net cost = total cost − total revenue').
+#################################################################
+
+core:CalculationStep a owl:Class ;
+    rdfs:subClassOf core:ModelElement,
+        [ a owl:Restriction ;
+          owl:onProperty core:hasCalculationPeriod ;
+          owl:someValuesFrom core:CalculationPeriod ],
+        [ a owl:Restriction ;
+          owl:onProperty core:usesInput ;
+          owl:someValuesFrom core:SemanticValue ],
+        [ a owl:Restriction ;
+          owl:onProperty core:hasResult ;
+          owl:someValuesFrom core:ResultEntity ] .
+
+core:AggregationStep a owl:Class ;
+    rdfs:subClassOf core:CalculationStep .
+
+core:SubtractionStep a owl:Class ;
+    rdfs:subClassOf core:CalculationStep .
+
+core:AllocationStep a owl:Class ;
+    rdfs:subClassOf core:CalculationStep ;
+    rdfs:comment "Distributes a shared cost across cost centres using an AllocationKey."@en .
+
+core:DepreciationCalculationStep a owl:Class ;
+    rdfs:subClassOf core:CalculationStep .
+
+core:ResidualBookValueStep a owl:Class ;
+    rdfs:subClassOf core:CalculationStep .
+
+core:RollforwardStep a owl:Class ;
+    rdfs:subClassOf core:CalculationStep ;
+    rdfs:comment "Produces a RollforwardValue from the previous period's closing value for the SAME quantity, adjusted by additions/disposals/reclassifications. Makes AssetPeriodState/previousPeriod's temporal chain usable."@en .
+
+core:AdjustmentStep a owl:Class ;
+    rdfs:subClassOf core:CalculationStep ;
+    rdfs:comment "Applies a SettlementValue / OverUnderRecovery to the fee."@en .
+
+core:InterestCalculation a owl:Class ;
+    rdfs:subClassOf core:CalculationStep,
+        [ a owl:Restriction ;
+          owl:onProperty core:usesCapital ;
+          owl:someValuesFrom core:CapitalValue ],
+        [ a owl:Restriction ;
+          owl:onProperty core:usesInterestRate ;
+          owl:someValuesFrom core:InterestRate ] .
+
+core:UnitCostCalculation a owl:Class ;
+    rdfs:subClassOf core:CalculationStep,
+        [ a owl:Restriction ;
+          owl:onProperty core:usesAssessmentBase ;
+          owl:someValuesFrom core:AssessmentBase ] .
+
+core:usesInput a owl:ObjectProperty ;
+    rdfs:domain core:CalculationStep ;
+    rdfs:range core:SemanticValue .
+
+core:hasResult a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationStep ;
+    rdfs:range core:ResultEntity ;
+    rdfs:comment "A CalculationStep models one spreadsheet transformation and so has at most one semantic result."@en .
+
+core:derivedFrom a owl:ObjectProperty ;
+    rdfs:domain core:ResultEntity ;
+    rdfs:range core:SemanticValue ;
+    rdfs:comment "Direct semantic dependency. Traverse repeated derivedFrom edges for upstream provenance; arithmetic operators/signs live in CalculationStep instances or verifier specs, not OWL arithmetic."@en .
+
+core:rollsForwardFrom a owl:ObjectProperty ;
+    rdfs:subPropertyOf core:derivedFrom ;
+    rdfs:domain core:RollforwardValue ;
+    rdfs:range core:SemanticValue ;
+    rdfs:comment "Links a period's rolled-forward opening balance to the SAME quantity's closing value in previousPeriod."@en .
+
+core:hasComponent a owl:ObjectProperty ;
+    rdfs:domain core:SemanticValue ;
+    rdfs:range core:SemanticValue .
+
+core:usesCapital a owl:ObjectProperty ;
+    rdfs:subPropertyOf core:usesInput ;
+    rdfs:domain core:InterestCalculation ;
+    rdfs:range core:CapitalValue .
+
+core:usesInterestRate a owl:ObjectProperty ;
+    rdfs:subPropertyOf core:usesInput ;
+    rdfs:domain core:InterestCalculation ;
+    rdfs:range core:InterestRate .
+
+core:usesAssessmentBase a owl:ObjectProperty ;
+    rdfs:subPropertyOf core:usesInput ;
+    rdfs:domain core:UnitCostCalculation ;
+    rdfs:range core:AssessmentBase .
+
+core:allocatesVia a owl:ObjectProperty ;
+    rdfs:subPropertyOf core:usesInput ;
+    rdfs:domain core:AllocationStep ;
+    rdfs:range core:AllocationKey ;
+    rdfs:comment "The allocation key an AllocationStep distributes by."@en .
+
+core:weightedBy a owl:ObjectProperty ;
+    rdfs:domain core:AssessmentBase ;
+    rdfs:range core:EquivalenceCoefficient ;
+    rdfs:comment "Links a weighted assessment base to the equivalence coefficient(s) that produced it (Bemessungseinheiten = Anzahl × Äquivalenzziffer)."@en .
+
+core:linkedToSource a owl:ObjectProperty ;
+    rdfs:domain core:ModelElement ;
+    rdfs:range core:ModelElement ;
+    rdfs:comment "Links a modelled value or section to its semantic source, potentially on another sheet."@en .
+
+core:operationExpression a owl:DatatypeProperty ;
+    rdfs:domain core:CalculationStep ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Human-readable intended relation, not executable OWL arithmetic."@en .
+
+#################################################################
+# Audit evidence and verdicts — mirrors structured_agent/run_state.py EXACTLY
+# (verified against the live code 2026-07-28):
+#   compute_verdict()   -> correct | incorrect | suspicious | unverifiable   (workbook)
+#   table_status()      -> verified | partial | issue | noted                (per sheet)
+#   compute_integrity() -> intact | damaged                                  (workbook)
+#   record_finding scope -> kalkulation | blatt
+# Grounded in the running system's vocabulary, not the corpus (workbooks
+# contain no verdicts); kept a separate axis from arithmetic correctness so a
+# workbook can be 'correct' yet 'damaged'.
+#################################################################
+
+core:AuditStatus a owl:Class ;
+    rdfs:comment "Abstract umbrella over the three status vocabularies below; never instantiated directly."@en .
+
+core:CalculationVerdict a owl:Class ;
+    rdfs:subClassOf core:AuditStatus .
+
+core:Correct a owl:NamedIndividual, core:CalculationVerdict ; rdfs:label "correct"@en .
+core:Incorrect a owl:NamedIndividual, core:CalculationVerdict ; rdfs:label "incorrect"@en .
+core:Suspicious a owl:NamedIndividual, core:CalculationVerdict ; rdfs:label "suspicious"@en .
+core:Unverifiable a owl:NamedIndividual, core:CalculationVerdict ; rdfs:label "unverifiable"@en .
+
+core:TableAuditStatus a owl:Class ;
+    rdfs:subClassOf core:AuditStatus .
+
+core:Verified a owl:NamedIndividual, core:TableAuditStatus ; rdfs:label "verified"@en .
+core:Partial a owl:NamedIndividual, core:TableAuditStatus ; rdfs:label "partial"@en .
+core:Issue a owl:NamedIndividual, core:TableAuditStatus ; rdfs:label "issue"@en .
+core:Noted a owl:NamedIndividual, core:TableAuditStatus ; rdfs:label "noted"@en .
+
+core:FileIntegrityStatus a owl:Class ;
+    rdfs:subClassOf core:AuditStatus .
+
+core:Intact a owl:NamedIndividual, core:FileIntegrityStatus ; rdfs:label "intact"@en .
+core:Damaged a owl:NamedIndividual, core:FileIntegrityStatus ; rdfs:label "damaged"@en .
+
+core:FindingScope a owl:Class .
+
+core:Kalkulation a owl:NamedIndividual, core:FindingScope ; rdfs:label "kalkulation"@en .
+core:Blatt a owl:NamedIndividual, core:FindingScope ; rdfs:label "blatt"@en .
+
+core:hasCalculationVerdict a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationModel ;
+    rdfs:range core:CalculationVerdict .
+
+core:hasTableAuditStatus a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationTable ;
+    rdfs:range core:TableAuditStatus .
+
+core:hasIntegrityStatus a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:CalculationModel ;
+    rdfs:range core:FileIntegrityStatus .
+
+core:AuditCheck a owl:Class ;
+    rdfs:subClassOf core:ModelElement,
+        [ a owl:Restriction ;
+          owl:onProperty core:checksElement ;
+          owl:someValuesFrom core:ModelElement ] ;
+    rdfs:comment "The AGENT's intended check (distinct from an EmbeddedControl in the sheet). Arithmetic execution/comparison is done by the external verifier, never by OWL."@en .
+
+core:AuditFinding a owl:Class ;
+    rdfs:subClassOf core:ModelElement,
+        [ a owl:Restriction ;
+          owl:onProperty core:hasScope ;
+          owl:someValuesFrom core:FindingScope ] ;
+    rdfs:comment "An agent-recorded defect carrying a description, a scope (kalkulation|blatt) and cells — never a correctness verdict (a finding IS a defect; verdicts are a downstream aggregate). Mirrors record_finding's real schema."@en .
+
+core:checksElement a owl:ObjectProperty ;
+    rdfs:domain core:AuditCheck ;
+    rdfs:range core:ModelElement .
+
+core:producesFinding a owl:ObjectProperty ;
+    rdfs:domain core:AuditCheck ;
+    rdfs:range core:AuditFinding .
+
+core:hasScope a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain core:AuditFinding ;
+    rdfs:range core:FindingScope ;
+    rdfs:comment "kalkulation (the calculation logic is implicated) or blatt (file damage only, never touches the calculation verdict)."@en .
+
+core:expectedRelation a owl:DatatypeProperty ;
+    rdfs:domain core:AuditCheck ;
+    rdfs:range xsd:string .
+
+core:explanation a owl:DatatypeProperty ;
+    rdfs:domain core:AuditFinding ;
+    rdfs:range xsd:string .

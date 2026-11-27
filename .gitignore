@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.env
+*.env
+.venv/
+structured_agent/runs/
+Test files/
+*.xlsx
+*.xlsm
+*.zip
+ontology/regrounding/census.jsonl
+ontology/regrounding/*evidence*.json
+ontology_eval/*results*.json
