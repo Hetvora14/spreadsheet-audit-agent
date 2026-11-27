@@ -1,8 +1,21 @@
 # An LLM Agent for Auditing Municipal Fee-Calculation Spreadsheets
 
-Public code-only edition of the Bachelor thesis of Het Yogeshbhai Vora
+Public portfolio edition of the Bachelor thesis of Het Yogeshbhai Vora
 (Electrical Engineering and Information Technology, Hochschule
 Ravensburg-Weingarten), written in cooperation with Heyder + Partner.
+
+
+## Thesis and defence presentation
+
+- [Bachelor thesis — public abridged PDF](docs/Bachelor_Thesis_Public_Abridged.pdf)
+- [Defence presentation — public abridged PDF](docs/Thesis_Defence_Public_Abridged.pdf)
+
+These public editions retain the methods, aggregate findings, limitations and
+AI-use disclosure. They omit personal identifiers, detailed client case examples
+and private run-record appendices. The thesis evaluation chapter is omitted;
+its aggregate findings remain in the abstract and conclusion and in the defence
+slides. Original page and slide numbers are retained, so gaps are intentional.
+These are abridged portfolio copies, not the complete submitted documents.
 
 ## Research question
 
@@ -89,7 +102,7 @@ read as a claim that I independently hand-coded every component.
 
 ## Public repository scope
 
-This is a separate code-only snapshot with fresh Git history. The complete
+This is a separate public code snapshot with fresh Git history, accompanied by abridged thesis PDFs. The complete
 research repository remains private. Client workbooks, saved run archives,
 worksheet dumps, corpus census records and saved evaluation results are excluded.
 Private workbook examples embedded in prompts/comments have been generalized.
